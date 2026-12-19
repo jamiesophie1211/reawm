@@ -382,7 +382,7 @@ final class WM {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
             guard let self, !Settings.paused, !held, g.active == shownID,
                   let w = tracker.wins[shownID], !w.minimized, !w.fullscreen,
-                  w.frame.map({ !visible($0) }) ?? true else { return }
+                  w.frame.map({ !self.visible($0) }) ?? true else { return }
             note("shown tab \(shownID) never arrived, placing it again")
             quietUntil = Date().addingTimeInterval(0.35)
             w.setFrame(f)
