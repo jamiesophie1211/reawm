@@ -375,6 +375,19 @@ final class WM {
             guard let self, g.active == shownID, let r = tracker.wins[shownID]?.frame else { return }
             accepted[g.id] = r
         }
+        // a slow app (WeChat often doesn't answer accessibility) can drop or lag the
+        // move out of its parked corner, leaving the shown tab invisible with no bar.
+        // place() already cleared its parked mark, so nothing else would bring it back:
+        // check once, and put it in the frame again, size and all, if it never arrived.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+            guard let self, !Settings.paused, !held, g.active == shownID,
+                  let w = tracker.wins[shownID], !w.minimized, !w.fullscreen,
+                  w.frame.map({ !visible($0) }) ?? true else { return }
+            note("shown tab \(shownID) never arrived, placing it again")
+            quietUntil = Date().addingTimeInterval(0.35)
+            w.setFrame(f)
+            glue(g)
+        }
         for id in g.hidden { if let w = tracker.wins[id] { park(w, near: f) } }
         glue(g)
     }
@@ -533,7 +546,9 @@ final class WM {
                 // full screen also leaves this Space, before macOS marks the window full screen.
                 // a sliver is mostly off screen: a tab that went full screen while tucked away
                 // is listed on its own Space, and isn't one.
-                if !parked.contains(g.active), g.hidden.contains(where: { parked.contains($0) && !(live[$0].map(visible) ?? true) }) {
+                // right after our own switch the shown tab may still be on its way out of
+                // its parked corner, so don't start counting it as gone until then
+                if Date() >= quietUntil, !parked.contains(g.active), g.hidden.contains(where: { parked.contains($0) && !(live[$0].map(visible) ?? true) }) {
                     if let since = missingSince[g.id] {
                         if Date().timeIntervalSince(since) > 0.6 {
                             missingSince[g.id] = nil
@@ -631,6 +646,16 @@ final class WM {
     func vanished(_ g: Group) {
         guard Date() >= quietUntil, tear == nil, !windowDrag, let a = tracker.wins[g.active],
               !a.minimized, !a.fullscreen, !(a.app?.isHidden ?? false) else { return }
+        // still parked in its corner: the app dropped our move when its tab was picked,
+        // it didn't close. removing it here left it stranded off screen until a zoom
+        // brought it back, so place it in the bar's frame instead.
+        if let f = a.frame, !visible(f), let home = frames[g.id] {
+            note("shown tab \(a.id) is still parked, placing it again")
+            quietUntil = Date().addingTimeInterval(0.35)
+            a.setFrame(home)
+            glue(g)
+            return
+        }
         note("\(a.id) (\(a.app?.localizedName ?? "?")) went away, showing the tab before it")
         groups.remove(a.id)
         settle(g, shownLeft: true)
