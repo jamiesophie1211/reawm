@@ -29,21 +29,21 @@ jobs:
         # back to ad-hoc signing on its own
         run: ./scripts/bundle.sh
 
-      - name: zip the app
-        run: ditto -c -k --keepParent build/reawm.app reawm.zip
+      - name: zip and dmg the app
+        run: ditto -c -k --keepParent build/reawm.app reawm.zip && mkdir -p build/dmg && cp -R build/reawm.app build/dmg/ && ln -s /Applications build/dmg/Applications && hdiutil create -volname reawm -srcfolder build/dmg -ov -format UDZO reawm.dmg
 
       - name: upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: reawm
-          path: reawm.zip
+          path: reawm.*
 
       - name: publish release on tag
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" reawm.zip \
+          gh release create "$GITHUB_REF_NAME" reawm.zip reawm.dmg \
             --title "$GITHUB_REF_NAME" \
             --notes "ad-hoc signed build. after replacing /Applications/reawm.app, re-grant Accessibility access in System Settings > Privacy & Security > Accessibility, and use Open Anyway (or xattr -dr com.apple.quarantine) on first launch since the download is not notarized." \
-          || gh release upload "$GITHUB_REF_NAME" reawm.zip --clobber
+          || gh release upload "$GITHUB_REF_NAME" reawm.zip reawm.dmg --clobber
